@@ -388,6 +388,7 @@ type ModalMode =
       lanSharePassDraft: string;
       lanShareInfo?: LanSyncShareInfo | null;
       lanShareBusy?: boolean;
+      autoStartLanShare?: boolean;
       lanPullAddrDraft: string;
       lanPullPassDraft: string;
       lanPullBusy?: boolean;
@@ -3167,6 +3168,10 @@ function renderDesktopQuickMenu(state: ManagerSnapshot): string {
       <button class="wx-plus-item" data-desktop-quick-action="sync" type="button">
         <span class="wx-plus-icon">${ICON_SYNC}</span>
         <span>${tHtml("多端加密同步")}</span>
+      </button>
+      <button class="wx-plus-item" data-desktop-quick-action="qr-sync" type="button">
+        <span class="wx-plus-icon">${ICON_QR_SCAN}</span>
+        <span>${tHtml("扫码同步")}</span>
       </button>
     </div>
   `;
@@ -8807,6 +8812,7 @@ function renderMobileQuickMenu(state: ManagerSnapshot): string {
         .join("")}
       <button class="mobile-quick-item" data-quick-action="external" type="button">${ICON_USER_PLUS}<span>${tHtml("API / CLI 成员")}</span></button>
       <button class="mobile-quick-item" data-quick-action="sync" type="button">${ICON_SYNC}<span>${tHtml("多端加密同步")}</span></button>
+      <button class="mobile-quick-item" data-quick-action="qr-sync" type="button">${ICON_QR_SCAN}<span>${tHtml("扫码同步")}</span></button>
     </div>
   `;
 }
@@ -12680,7 +12686,7 @@ function bindGroupMessageRegionEvents(
 }
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
-  const openSyncModal = async () => {
+  const openSyncModal = async (opts?: { qrSync?: boolean }) => {
     if (modal.kind !== "none") return;
     let savedRelay = "";
     try {
@@ -12695,7 +12701,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     );
     await setModal({
       kind: "sync",
-      tab: preferCloudTab ? "webdav" : "lan",
+      tab: opts?.qrSync ? "lan" : preferCloudTab ? "webdav" : "lan",
       includeProxy: savedIncludeProxy,
       selectedAccountKeys: state.accounts.map((a) => `${a.providerId}:${a.uuid}`),
       accountPickerExpanded: false,
@@ -12703,6 +12709,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       relayUrlDraft: savedRelay || snapshot?.officialRelayUrl || "",
       lanSharePassDraft: "",
       lanShareInfo: null,
+      autoStartLanShare: Boolean(opts?.qrSync),
       lanPullAddrDraft: "",
       lanPullPassDraft: "",
       cloudProvider: normalizeCloudProviderUi(w?.provider),
@@ -12736,6 +12743,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       fileImportPassDraft: "",
       importSummary: null,
     });
+    // 一键扫码同步：打开就是局域网页，全部账号已预选，直接自动生成二维码，不用再点一次开启共享
+    if (opts?.qrSync) {
+      setTimeout(() => {
+        if (modal.kind !== "sync" || modal.lanShareInfo || modal.lanShareBusy) return;
+        document.querySelector<HTMLElement>("#sync-lan-start-btn")?.click();
+      }, 80);
+    }
   };
 
   const openAddModalForProvider = async (targetPid: ProviderId) => {
@@ -12863,6 +12877,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         await openExternalAgentsModal();
       } else if (action === "sync") {
         await openSyncModal();
+      } else if (action === "qr-sync") {
+        await openSyncModal({ qrSync: true });
       }
     });
   });
@@ -13067,6 +13083,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         await openProxyPoolModal();
       } else if (action === "sync") {
         await openSyncModal();
+      } else if (action === "qr-sync") {
+        await openSyncModal({ qrSync: true });
       }
     });
   });
